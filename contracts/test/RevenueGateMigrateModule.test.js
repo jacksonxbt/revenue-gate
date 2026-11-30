@@ -6,7 +6,7 @@ const coder = ethers.AbiCoder.defaultAbiCoder();
 const PARAMS = "tuple(address revenueGate,uint256 softCap,uint256 duration,uint256 tokenLiquidityAmount,uint256 maxQuoteToUse)";
 
 describe("RevenueGateMigrateModule (OpenFour migrate slot)", function () {
-  let core, oracle, stranger, gate, module, token;
+  let core, oracle, stranger, receiver, creator, gate, module, token;
   const GATE_THRESHOLD = 150; // two counted payments in these tests
   const SOFT_CAP = 1n * ONE;
 
@@ -25,9 +25,9 @@ describe("RevenueGateMigrateModule (OpenFour migrate slot)", function () {
   }
 
   beforeEach(async function () {
-    [core, oracle, stranger] = await ethers.getSigners();
+    [core, oracle, stranger, receiver, creator] = await ethers.getSigners();
     token = ethers.Wallet.createRandom().address;
-    gate = await ethers.deployContract("RevenueGate", [oracle.address, GATE_THRESHOLD]);
+    gate = await ethers.deployContract("RevenueGate", [oracle.address, GATE_THRESHOLD, receiver.address, creator.address]);
     const { instance, raw } = await cloneModule(await gate.getAddress());
     module = instance;
     await module.init(token, core.address, ethers.ZeroAddress, raw, "1.0.0");
@@ -82,6 +82,37 @@ describe("RevenueGateMigrateModule (OpenFour migrate slot)", function () {
     expect(version).to.equal(0n);
     expect(data).to.equal("0x");
   });
+
+  for (const threshold of [200, 5000]) {
+    it(`opens both migration hooks at 200 points only when the threshold is 200 (configured: ${threshold})`, async function () {
+      gate = await ethers.deployContract("RevenueGate", [oracle.address, threshold, receiver.address, creator.address]);
+      const { instance, raw } = await cloneModule(await gate.getAddress());
+      module = instance;
+      await module.init(token, core.address, ethers.ZeroAddress, raw, "1.0.0");
+
+      const saleMet = migrateCtx({ totalRaised: SOFT_CAP });
+      await pay("under-60", 59);
+      expect(await gate.totalWeightedScore()).to.equal(0n);
+      expect((await module.evaluate(saleMet)).canMigrate).to.equal(false);
+      await expect(module.executeMigration(hookCtx(), "0x")).to.be.revertedWith("RevenueGateMigrate: revenue gate closed");
+
+      await pay("qualifying-1", 100);
+      expect((await module.evaluate(saleMet)).canMigrate).to.equal(false);
+      await pay("qualifying-2", 100);
+      expect(await gate.totalWeightedScore()).to.equal(200n);
+
+      const result = await module.evaluate(saleMet);
+      expect(result.canMigrate).to.equal(threshold === 200);
+      if (threshold === 200) {
+        // Exercise the unchanged execution hook in a real local transaction.
+        // Hardhat has no BSC router, so this does not exercise pool creation.
+        const transaction = await module.executeMigration(hookCtx(), result.data);
+        expect((await transaction.wait()).status).to.equal(1);
+      } else {
+        await expect(module.executeMigration(hookCtx(), "0x")).to.be.revertedWith("RevenueGateMigrate: revenue gate closed");
+      }
+    });
+  }
 
   it("only answers to OpenFour Core and only for its bound token", async function () {
     await expect(module.connect(stranger).evaluate(migrateCtx())).to.be.revertedWith("RevenueGateMigrate: only fourCore");

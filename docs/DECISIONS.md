@@ -15,3 +15,5 @@
 - Open: the gate has not opened on-chain (no payment has scored 60 or more); self-payment is not blocked; repository visibility for judges.
 
 For changes, record date, decision, rationale, owner and linked issue/PR.
+
+- 1 Dec: demo-readiness changes on `fix/demo-ready` keep the score floor at 60 and fix the graduation threshold at deployment (5,000 real rule, 200 demo). Bind the receiving wallet and token creator at construction and reject both before scoring and at the contract. Threshold changes require a fresh deployment. Local migration tests do not establish a BSC Testnet graduation. See [demo runbook](DEMO_RUNBOOK.md).

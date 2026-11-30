@@ -1,5 +1,16 @@
 # Revenue Gate
 
+## Demo and submission links
+
+| Artifact | Link |
+|---|---|
+| Live HTTPS demo | TODO — fresh demo URL |
+| Demo video | TODO — recorded walkthrough |
+| Pitch video | TODO — founder pitch |
+| HackQuest submission | TODO — project submission permalink |
+
+Use [the demo runbook](docs/DEMO_RUNBOOK.md) for the fresh BSC Testnet setup and recording checklist. The historical `frontend/revenue-gate-ui` branch is superseded by the integrated frontend on `main`.
+
 A launch mechanism for OpenFour on BNB Chain: a token graduates only when people have paid for the product behind it.
 
 Today a token graduates on trading volume, which a few wallets can manufacture by trading with each other. Revenue Gate replaces that condition. Product payments are checked on-chain, the paying wallet is scored by an AI model, and OpenFour is allowed to graduate the token only once counted payments reach a threshold.
@@ -9,10 +20,10 @@ Everything here runs on BNB Smart Chain testnet (chain 97) with test funds only.
 ## How it works
 
 1. A user pays 0.01 tBNB for the product, an AI-written research report.
-2. The server reads the transfer from the chain and checks that it succeeded, went to the quoted address, sent the full amount and has not been used before.
+2. The server reads the transfer from the chain and checks that it succeeded, went to the quoted address, sent the full amount and has not been used before. A payment by the receiving wallet or token creator is rejected before scoring and again by the new gate contract.
 3. The paying wallet is scored from 0 to 100. Fixed rules give points for transactions sent (BNB testnet plus BNB mainnet, up to 50), balance held (up to 25) and being a personal wallet rather than a contract (15). An AI model explains the result and can move it by up to 5 points. The Gate page shows the full table.
 4. The server, acting as oracle, records the payment and score in the `RevenueGate` contract. A score of 60 or more counts and is added to the total; anything lower is recorded but not counted.
-5. When counted scores reach the threshold (5,000), `RevenueGate.graduated()` becomes true.
+5. When counted scores reach the immutable constructor threshold (5,000 for the real rule, 200 for a labeled demo), `RevenueGate.graduated()` becomes true.
 6. OpenFour asks our migrate module before graduating a token. The module answers yes only if the sale conditions are met and the gate is open.
 
 ## OpenFour integration
@@ -27,7 +38,14 @@ More detail: [`contracts/contracts/openfour/README.md`](contracts/contracts/open
 
 ## Testnet evidence
 
-All addresses and transactions are on BNB testnet and can be opened on https://testnet.bscscan.com.
+The addresses and transactions below are historical evidence from the original BSC Testnet deployment and can be opened on [BscScan Testnet](https://testnet.bscscan.com/). The new contract has not been deployed.
+
+| Deployment or test | Evidence |
+|---|---|
+| Original 5,000-point gate | 78 qualifying points; sale soft cap met, migration blocked. |
+| Local 200-point demo gate | Hardhat transaction exercised the successful migration hook, using a stand-in Core and no router. The unchanged hook explicitly skips liquidity on this chain. |
+| Fresh BSC Testnet demo gate and token | Pending deployment; no address or transaction hash yet. |
+| Fresh blocked and successful migration transactions | Pending testnet walkthrough; see the runbook. |
 
 | What | Address or transaction |
 |---|---|
@@ -60,19 +78,19 @@ What was observed on-chain:
 
 Tests:
 
-- `contracts`: 17 passing (9 for `RevenueGate`, 8 for `RevenueGateMigrateModule`).
+- `contracts`: 21 passing (11 for `RevenueGate`, 10 for `RevenueGateMigrateModule`).
 - `frontend`: 5 passing.
 
 ## What is not proven
 
-- **The gate has not opened on-chain.** Only the blocked outcome has been observed on testnet. The allowed outcome is covered by unit tests against a stand-in for OpenFour Core.
-- **The two payments that scored 55 came from the same wallet that receives payments.** Self-payment is not blocked yet.
+- **Successful graduation remains unproven on BSC Testnet.** The blocked outcome was observed on the original deployment. The local success test does not prove pool creation or a token phase change on BSC Testnet.
+- **Historical self-payments remain in the original deployment.** The two 55-point transfers came from the receiving wallet. The new contract and backend reject direct self-payments from the configured recipient or creator. Independent customer demand remains unproven.
 - **The oracle is trusted.** Only the server's wallet can write scores to the contract.
 - **Wallet scoring is shallow.** It uses balance, transaction count and whether the address is a contract. A wallet with 3 sent transactions and 0.02 BNB already counts, so an attacker could prepare wallets to pass.
 - **The two payments that scored 55 were scored under the earlier, stricter rules** (AI-only scoring, testnet history only). The rules changed on 26 Nov 2026. The payment that scored 78 was made under the new rules, from wallet `0xb2b077da332ad4b36fe3956c1b185a8f1da2106d`, which is not the receiving wallet.
 - **Reports are not fact-checked.** They come from the model's own knowledge, without live market data.
 - **Not on the official OpenFour registry.** Listing requires OpenFour's review and audit.
-- The hosted app is served over plain HTTP from a single server.
+- The original hosted app used plain HTTP. The fresh HTTPS demo is pending.
 
 ## Repository layout
 
@@ -114,7 +132,7 @@ All routes are `POST` with a JSON body, under `/api`.
 | Route | Purpose |
 |---|---|
 | `/api/quote` | Create a 15-minute quote for a report on an asset |
-| `/api/payment` | Check a transfer on-chain, score the sender, record it in the gate |
+| `/api/payment` | Check a transfer on-chain, reject direct self-payments, score the sender, record it in the gate |
 | `/api/report` | Return the report for a paid request |
 | `/api/launch` | Gate progress read from the contract, payment list, OpenFour token status |
 

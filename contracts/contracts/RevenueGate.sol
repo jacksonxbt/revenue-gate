@@ -4,7 +4,12 @@ pragma solidity ^0.8.24;
 contract RevenueGate {
     address public oracle;
     address public owner;
-    uint256 public graduationThreshold;
+    uint256 public immutable graduationThreshold;
+    address public immutable receivingWallet;
+    address public immutable tokenCreator;
+
+    error SelfPaymentNotAllowed(address payer);
+    error InvalidGraduationThreshold(uint256 threshold);
     uint256 public totalWeightedScore;
     uint256 public totalPayments;
     uint256 public eligiblePayments;
@@ -32,7 +37,7 @@ contract RevenueGate {
     );
     event GraduationReached(uint256 totalWeightedScore, uint256 totalPayments);
     event OracleUpdated(address indexed oldOracle, address indexed newOracle);
-    event ThresholdUpdated(uint256 oldThreshold, uint256 newThreshold);
+    event GraduationThresholdConfigured(uint256 threshold, bool demoMode);
 
     modifier onlyOracle() {
         require(msg.sender == oracle, "Only oracle");
@@ -44,10 +49,16 @@ contract RevenueGate {
         _;
     }
 
-    constructor(address _oracle, uint256 _graduationThreshold) {
+    constructor(address _oracle, uint256 _graduationThreshold, address _receivingWallet, address _tokenCreator) {
+        if (_graduationThreshold == 0) revert InvalidGraduationThreshold(_graduationThreshold);
+        require(_receivingWallet != address(0), "Invalid receiving wallet");
+        require(_tokenCreator != address(0), "Invalid token creator");
         owner = msg.sender;
         oracle = _oracle;
         graduationThreshold = _graduationThreshold;
+        receivingWallet = _receivingWallet;
+        tokenCreator = _tokenCreator;
+        emit GraduationThresholdConfigured(_graduationThreshold, isDemoMode());
     }
 
     function recordPayment(
@@ -59,6 +70,8 @@ contract RevenueGate {
         require(!processedPayments[paymentId], "Already processed");
         require(confidence <= 100, "Confidence 0-100");
         require(payer != address(0), "Invalid payer");
+
+        if (payer == receivingWallet || payer == tokenCreator) revert SelfPaymentNotAllowed(payer);
 
         processedPayments[paymentId] = true;
 
@@ -88,6 +101,10 @@ contract RevenueGate {
         }
     }
 
+    function isDemoMode() public view returns (bool) {
+        return graduationThreshold == 200;
+    }
+
     function getPaymentCount() external view returns (uint256) {
         return payments.length;
     }
@@ -101,9 +118,7 @@ contract RevenueGate {
         bool _graduated,
         uint256 _progressPercent
     ) {
-        uint256 progress = graduationThreshold > 0
-            ? (totalWeightedScore * 100) / graduationThreshold
-            : 0;
+        uint256 progress = (totalWeightedScore * 100) / graduationThreshold;
         if (progress > 100) progress = 100;
 
         return (
@@ -120,10 +135,5 @@ contract RevenueGate {
     function setOracle(address _oracle) external onlyOwner {
         emit OracleUpdated(oracle, _oracle);
         oracle = _oracle;
-    }
-
-    function setThreshold(uint256 _threshold) external onlyOwner {
-        emit ThresholdUpdated(graduationThreshold, _threshold);
-        graduationThreshold = _threshold;
     }
 }

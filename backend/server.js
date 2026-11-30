@@ -4,7 +4,7 @@ import { resolve, dirname, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateReport } from "./services/research.js";
 import { verifyPayment, checkTransfer } from "./services/verification.js";
-import { recordPaymentOnChain, getGraduationProgress } from "./services/onchain.js";
+import { recordPaymentOnChain, getGraduationProgress, getPaymentParties } from "./services/onchain.js";
 import { getOpenFourStatus } from "./services/openfour.js";
 import * as dynamo from "./services/dynamo.js";
 import { uploadReport } from "./services/s3.js";
@@ -167,8 +167,21 @@ const server = createServer(async (req, res) => {
         return notConfirmed("failed", "This transaction already paid for another report. Send a new transfer for this one.");
       }
 
-      const transfer = await checkTransfer(txHash, quote.recipient || RECIPIENT, REPORT_PRICE_WEI);
+      const recipient = quote.recipient || RECIPIENT;
+      const transfer = await checkTransfer(txHash, recipient, REPORT_PRICE_WEI);
       if (transfer.status !== "confirmed") return notConfirmed(transfer.status, transfer.reason);
+
+      const payer = transfer.from.toLowerCase();
+      const selfPayment = () => notConfirmed("failed", "Payer cannot be the receiving wallet");
+      if (payer === recipient.toLowerCase()) return selfPayment();
+
+      const { receivingWallet, tokenCreator } = await getPaymentParties(RECIPIENT);
+      if (payer === receivingWallet.toLowerCase() || payer === tokenCreator.toLowerCase()) {
+        return selfPayment();
+      }
+      if (recipient.toLowerCase() !== receivingWallet.toLowerCase()) {
+        return notConfirmed("failed", "Quote recipient does not match the gate's receiving wallet");
+      }
 
       if (previous) {
         return json(res, 200, {
@@ -178,22 +191,21 @@ const server = createServer(async (req, res) => {
         });
       }
 
-      const walletAddress = transfer.from;
-      const verification = await verifyPayment(walletAddress);
+      const verification = await verifyPayment(payer);
       // The contract counts a payment when confidence >= 60, so the label follows the same rule.
       verification.confidence = Math.max(0, Math.min(100, Math.round(Number(verification.confidence) || 0)));
       verification.assessment = verification.confidence >= 60 ? "eligible" : "flagged";
 
       const onChainTx = await recordPaymentOnChain(
         requestId,
-        walletAddress,
+        payer,
         verification.confidence,
         REPORT_PRICE_WEI
       );
 
       const payment = {
         id: requestId,
-        walletAddress,
+        walletAddress: payer,
         asset: quote.asset,
         amount: 0.01,
         txHash,
@@ -269,7 +281,7 @@ const server = createServer(async (req, res) => {
           payments,
           contractAddress: process.env.CONTRACT_ADDRESS,
           onChainProgress: onChain,
-          openfour: await getOpenFourStatus(),
+          openfour: await getOpenFourStatus(onChain.isDemoMode),
           evidenceTxHash: null,
         });
       }

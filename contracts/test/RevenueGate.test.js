@@ -2,13 +2,13 @@ const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
 describe("RevenueGate", function () {
-  let gate, owner, oracle, user1, user2;
+  let gate, owner, oracle, user1, user2, receiver, creator;
   const THRESHOLD = 5000; // 50 eligible payments at confidence 100
 
   beforeEach(async function () {
-    [owner, oracle, user1, user2] = await ethers.getSigners();
+    [owner, oracle, user1, user2, receiver, creator] = await ethers.getSigners();
     const Factory = await ethers.getContractFactory("RevenueGate");
-    gate = await Factory.deploy(oracle.address, THRESHOLD);
+    gate = await Factory.deploy(oracle.address, THRESHOLD, receiver.address, creator.address);
   });
 
   it("deploys with correct initial state", async function () {
@@ -16,6 +16,28 @@ describe("RevenueGate", function () {
     expect(await gate.graduationThreshold()).to.equal(THRESHOLD);
     expect(await gate.graduated()).to.equal(false);
     expect(await gate.totalPayments()).to.equal(0);
+  });
+
+  it("emits its constructor threshold and exposes whether it is a demo", async function () {
+    await expect(gate.deploymentTransaction()).to.emit(gate, "GraduationThresholdConfigured").withArgs(5000, false);
+    expect(await gate.isDemoMode()).to.equal(false);
+    const demoGate = await ethers.deployContract("RevenueGate", [oracle.address, 200, receiver.address, creator.address]);
+    await expect(demoGate.deploymentTransaction()).to.emit(demoGate, "GraduationThresholdConfigured").withArgs(200, true);
+    expect(await demoGate.graduationThreshold()).to.equal(200n);
+    expect(await demoGate.isDemoMode()).to.equal(true);
+  });
+
+  it("rejects both self-payment addresses without recording or counting the payment", async function () {
+    expect(await gate.receivingWallet()).to.equal(receiver.address);
+    expect(await gate.tokenCreator()).to.equal(creator.address);
+    for (const payer of [receiver.address, creator.address]) {
+      const id = ethers.id(payer);
+      await expect(gate.connect(oracle).recordPayment(id, payer, 100, 1))
+        .to.be.revertedWithCustomError(gate, "SelfPaymentNotAllowed").withArgs(payer);
+      expect(await gate.processedPayments(id)).to.equal(false);
+    }
+    expect(await gate.totalPayments()).to.equal(0n);
+    expect(await gate.totalWeightedScore()).to.equal(0n);
   });
 
   it("records eligible payment (confidence >= 60)", async function () {

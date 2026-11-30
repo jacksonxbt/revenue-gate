@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { ethers } from "ethers";
 
-const config = JSON.parse(readFileSync(new URL("../openfour.json", import.meta.url), "utf8"));
+const historicalConfig = new URL("../openfour.json", import.meta.url);
 const VAULT_ABI = [
   "function totalRaised() view returns (uint256)",
   "function remainingForSale() view returns (uint256)",
@@ -14,8 +14,11 @@ const MIGRATE_ABI = [
 const PHASES = { 1: "Trading", 2: "Migrating", 3: "Graduated", 5: "Sold out" };
 
 // Reads the OpenFour token's sale state and asks its migrate module the same question OpenFour Core asks.
-export async function getOpenFourStatus() {
+export async function getOpenFourStatus(isDemoMode = false) {
+  const configPath = process.env.OPENFOUR_CONFIG_PATH;
+  if (isDemoMode && !configPath) return null;
   try {
+    const config = JSON.parse(readFileSync(configPath || historicalConfig, "utf8"));
     const rpc = process.env.BSC_TESTNET_RPC || "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
     const provider = new ethers.JsonRpcProvider(rpc, 97);
     const vault = new ethers.Contract(config.vault, VAULT_ABI, provider);
