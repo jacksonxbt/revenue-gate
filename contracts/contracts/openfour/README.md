@@ -20,4 +20,4 @@ Deployed on a developer-owned OpenFour fork created with `developer/fork-deploy`
 - Create tx `0xef7abaacc087fee08fd6b0c336cfb67e420c745c9dbcafea5e32049cc69c304c`
 - Buy tx `0xa051b3f4dc4e70b3782c218e252943bb8740f8aca02a83e0168d795b83ddc36d` raised 0.002 tBNB against a 0.001 soft cap.
 
-Observed on 26 Nov 2026: after that buy the token stayed in the Trading phase with no `MigrateExecuted` event, and the module's `evaluate()` (read as Core) returned `canMigrate = false`, reason "Revenue gate closed: verified product payments are below the threshold". The allowed path has only been exercised in unit tests, because no payment has yet scored 60 or more on the live gate.
+Observed on 26 Nov 2026: after that buy the token stayed in the Trading phase with no `MigrateExecuted` event, and the module's `evaluate()` (read as Core) returned `canMigrate = false`, reason "Revenue gate closed: verified product payments are below the threshold". The allowed path has only been exercised in unit tests, and the original gate recorded only 78 of the required 5,000 points. For the fresh 200-point demonstration, see [the runbook](../../../docs/DEMO_RUNBOOK.md).

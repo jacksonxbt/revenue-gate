@@ -76,7 +76,7 @@ const live = {
       goal: onChain ? `Opens at ${num(p.graduationThreshold)}` : 'Opens at ' + testnetAmount(l.targetWei),
       counted: onChain ? p.eligiblePayments : l.payments.filter(x => x.assessment === 'eligible').length,
       flagged: onChain ? p.flaggedPayments : l.payments.filter(x => x.assessment === 'flagged').length,
-      revenue: testnetAmount(l.revenueWei), onChain, openfour: openFourView(l.openfour),
+      revenue: testnetAmount(l.revenueWei), onChain, isDemoMode: onChain && p.isDemoMode === true, openfour: openFourView(l.openfour),
       source: onChain && contract
         ? `Read from gate contract ${contractLink} on BNB testnet. Each counted payment adds its wallet score, from 60 to 100.${l.openfour ? ' OpenFour checks this contract before it graduates the token below.' : ''}`
         : 'Calculated by the Revenue Gate server. The gate contract could not be read.',
@@ -150,6 +150,7 @@ function gateBand() {
   const fill = g.pct > 0 ? Math.max(g.pct, 0.8) : 0;
   return `<section class="gate" aria-labelledby="gate-h"><div class="wrap">
     <div class="gate-head"><h2 id="gate-h">The gate</h2><span class="gate-state">${g.open ? 'Open' : 'Closed'}</span></div>
+    ${g.isDemoMode ? '<p class="gate-foot">Demo threshold: 200 (real rule: 5,000)</p>' : ''}
     <div class="track" role="progressbar" aria-label="Progress toward opening the gate" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(g.pct)}">
       <div class="track-fill" style="--pct:${fill}%"></div><div class="track-post"></div>
     </div>
@@ -176,7 +177,7 @@ function overview() {
       <li><h3>Someone pays for the product</h3><p>Here the product is an AI research report, priced at 0.01 tBNB.</p></li>
       <li><h3>The paying wallet is scored</h3><p>The wallet earns points for its transaction history and balance, up to 100. An AI model explains the score and can adjust it slightly.</p></li>
       <li><h3>The score goes on-chain</h3><p>The gate contract stores every payment. Only scores of 60 or more are counted.</p></li>
-      <li><h3>The gate opens</h3><p>Once counted scores add up to 5,000, the token is eligible to graduate.</p></li>
+      <li><h3>The gate opens</h3><p>Once counted scores reach the gate threshold, OpenFour can graduate the token if the launch conditions are met.</p></li>
     </ol>
   </div></section>`;
 }

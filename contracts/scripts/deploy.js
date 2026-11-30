@@ -1,28 +1,33 @@
 const hre = require("hardhat");
 
-async function main() {
-  const [deployer] = await hre.ethers.getSigners();
-  console.log("Deploying with:", deployer.address);
-  console.log("Balance:", hre.ethers.formatEther(await hre.ethers.provider.getBalance(deployer.address)), "BNB");
+async function deployGate(threshold) {
+  const { ethers } = hre;
+  const network = await ethers.provider.getNetwork();
+  if (hre.network.name !== "bscTestnet" || network.chainId !== 97n) {
+    throw new Error("Use the bscTestnet network (chain 97)");
+  }
 
-  // Oracle address = deployer for hackathon (backend signs with same key)
-  const oracleAddress = deployer.address;
-  const graduationThreshold = 5000; // 50 payments at confidence 100, or more at lower confidence
-
-  const Factory = await hre.ethers.getContractFactory("RevenueGate");
-  const gate = await Factory.deploy(oracleAddress, graduationThreshold);
+  const addresses = ["ORACLE_ADDRESS", "RECIPIENT_ADDRESS", "TOKEN_CREATOR_ADDRESS"].map((name) => {
+    const value = process.env[name];
+    if (!ethers.isAddress(value ?? "") || ethers.getAddress(value) === ethers.ZeroAddress) {
+      throw new Error(`Set ${name} to a nonzero testnet address`);
+    }
+    return ethers.getAddress(value);
+  });
+  const [oracle, receivingWallet, tokenCreator] = addresses;
+  const gate = await ethers.deployContract("RevenueGate", [oracle, threshold, receivingWallet, tokenCreator]);
   await gate.waitForDeployment();
-
-  const address = await gate.getAddress();
-  console.log("RevenueGate deployed to:", address);
-  console.log("Oracle:", oracleAddress);
-  console.log("Graduation threshold:", graduationThreshold);
-  console.log("");
-  console.log("Add to your .env:");
-  console.log(`CONTRACT_ADDRESS=${address}`);
+  console.log("Deployment transaction:", gate.deploymentTransaction().hash);
+  console.log("CONTRACT_ADDRESS=" + await gate.getAddress());
+  console.log("Threshold:", (await gate.graduationThreshold()).toString());
+  console.log("Demo mode:", await gate.isDemoMode());
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  deployGate(5000).catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { deployGate };
